@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Emotion Detector</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>AI Emotion Detection Web App</h1>
+        <hr>
+        
+        <label for="username">Your Name:</label>
+        <input type="text" id="username" value="Guest" placeholder="Enter your name">
+        
+        <section>
+            <h2>🖼️ Detect from Image</h2>
+            <input type="file" id="image-upload" accept="image/*">
+            <button onclick="uploadImage()">Detect Emotion</button>
+            <p id="image-result" class="result-box">Result: Awaiting upload...</p>
+        </section>
+
+        <hr>
+
+        <section>
+            <h2>📸 Detect Live from Webcam</h2>
+            <video id="webcam-video" autoplay muted></video>
+            <p>
+                <button onclick="startWebcam()">Start Webcam</button>
+                <button onclick="stopWebcam()" disabled>Stop Webcam</button>
+            </p>
+            <canvas id="webcam-canvas" style="display:none;"></canvas>
+            <p id="live-result" class="result-box">Result: Awaiting live capture...</p>
+        </section>
+    </div>
+
+    <script>
+        const video = document.getElementById('webcam-video');
+        const canvas = document.getElementById('webcam-canvas');
+        const liveResult = document.getElementById('live-result');
+        const startBtn = document.querySelector('button[onclick="startWebcam()"]');
+        const stopBtn = document.querySelector('button[onclick="stopWebcam()"]');
+        let stream = null;
+        let detectionInterval = null;
+
+        async function uploadImage() {
+            const fileInput = document.getElementById('image-upload');
+            const resultElement = document.getElementById('image-result');
+            const username = document.getElementById('username').value || 'Anonymous_Image_User';
+
+            if (fileInput.files.length === 0) {
+                resultElement.textContent = 'Result: Please select an image first.';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('image', fileInput.files[0]);
+            formData.append('username', username);
+
+            resultElement.textContent = 'Result: Detecting...';
+
+            try {
+                const response = await fetch('/upload_image', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultElement.textContent = `Result for ${data.username}: ${data.result}`;
+                } else {
+                    resultElement.textContent = `Error: ${data.error}`;
+                }
+            } catch (error) {
+                resultElement.textContent = 'Network Error during upload.';
+                console.error('Upload Error:', error);
+            }
+        }
+
+        function startWebcam() {
+            if (navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: true })
+                    .then(function (s) {
+                        stream = s;
+                        video.srcObject = s;
+                        video.play();
+                        startBtn.disabled = true;
+                        stopBtn.disabled = false;
+                        liveResult.textContent = 'Result: Webcam running...';
+                        
+                        detectionInterval = setInterval(detectLiveFrame, 1000);
+
+                    })
+                    .catch(function (error) {
+                        liveResult.textContent = 'Result: Could not start webcam. ' + error.name;
+                        console.error("Webcam Error: ", error);
+                    });
+            }
+        }
+
+        function stopWebcam() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+            clearInterval(detectionInterval);
+            video.srcObject = null;
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            liveResult.textContent = 'Result: Webcam stopped.';
+        }
+
+        function detectLiveFrame() {
+            const context = canvas.getContext('2d');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const dataURL = canvas.toDataURL('image/jpeg', 0.8);
+            const base64Image = dataURL.split(',')[1];
+            const username = document.getElementById('username').value || 'Anonymous_Live_User';
+
+            liveResult.textContent = 'Result: Detecting...';
+
+            fetch('/detect_live', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ image: base64Image, username: username }),
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.result) {
+                    liveResult.textContent = `Result for ${data.username}: ${data.result}`;
+                } else {
+                    liveResult.textContent = `Error: ${data.error}`;
+                }
+            })
+            .catch(error => {
+                liveResult.textContent = 'Network Error during live detection.';
+                console.error('Live Detect Error:', error);
+            });
+        }
+    </script>
+</body>
+</html>

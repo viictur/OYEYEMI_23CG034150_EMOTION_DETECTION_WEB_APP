@@ -1,0 +1,16 @@
+# .gitignore
+# Python environments
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Data and Model files (Exclude dataset, include the final, small .h5 model)
+# If your model.h5 is very large (>50MB), you'll need Git LFS.
+# For simplicity, we assume it's small enough to include directly.
+dataset/ 
+
+# Operating System files
+.DS_Store
+Thumbs.db
